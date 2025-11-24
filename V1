@@ -1,0 +1,42 @@
+import pandas as pd
+from pulp import LpProblem, LpMaximize, LpVariable, lpSum, LpBinary
+
+#file_path = r"FILEHERE"
+df = pd.read_excel(file_path, sheet_name='AMP 2026-2030 Renewal (2)')
+
+df_model = df[['Project Title', 'Equity', 'Sum']].dropna()
+df_model = df_model.rename(columns={'Project Title': 'Project', 'Sum': 'Cost'})
+
+####total budget
+budget = 130_000_000
+###
+
+model = LpProblem("Cost_Benefit_Prioritization", LpMaximize)
+project_vars = {
+    row['Project']: LpVariable(row['Project'], cat=LpBinary)
+    for _, row in df_model.iterrows()
+}
+
+###scaled max total equity per dollar
+model += lpSum(
+    (row['Equity'] / row['Cost']) * 1_000_000 * project_vars[row['Project']]
+    for _, row in df_model.iterrows()
+), "Equity_Per_Cost"
+
+model += lpSum(
+    row['Cost'] * project_vars[row['Project']]
+    for _, row in df_model.iterrows()
+) <= budget, "Budget_Constraint"
+
+model.solve()
+
+print("Selected Projects (Prioritized by Equity per Cost):")
+total_cost = 0
+for _, row in df_model.iterrows():
+    if project_vars[row['Project']].value() == 1:
+        print(f" - {row['Project']} (Cost: ${row['Cost']:.2f}, Equity: {row['Equity']})")
+        total_cost += row['Cost']
+
+print(f"\n Total Budget Used: ${total_cost:,.2f}")
+
+
